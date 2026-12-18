@@ -60,18 +60,23 @@ case "$active" in
     cfg="$DIR/api-config/$name"
     link_shared "$cfg"
     tail20="${key: -20}"
-    if ! grep -qs "$tail20" "$cfg/.claude.json"; then
-      printf '{"hasCompletedOnboarding":true,"customApiKeyResponses":{"approved":["%s"],"rejected":[]}}\n' "$tail20" > "$cfg/.claude.json"
-    fi
     export CLAUDE_CONFIG_DIR="$cfg"
     if [ -s "$cfg/endpoint" ]; then
       # Custom Anthropic-compatible gateway: the key goes out as a bearer token to that URL.
       unset ANTHROPIC_API_KEY
+      # An "approved" key makes Claude Code warn about a conflict with ANTHROPIC_AUTH_TOKEN: drop it.
+      if grep -qs "$tail20" "$cfg/.claude.json"; then
+        perl -0pi -e 's/"\Q'"$tail20"'\E",?\s*//g' "$cfg/.claude.json" 2>/dev/null
+      fi
+      [ -f "$cfg/.claude.json" ] || printf '{"hasCompletedOnboarding":true}\n' > "$cfg/.claude.json"
       export ANTHROPIC_BASE_URL="$(tr -d '\n' < "$cfg/endpoint")"
       export ANTHROPIC_AUTH_TOKEN="$key"
       [ -s "$cfg/model" ] && export ANTHROPIC_MODEL="$(tr -d '\n' < "$cfg/model")"
     else
       unset ANTHROPIC_BASE_URL
+      if ! grep -qs "$tail20" "$cfg/.claude.json"; then
+        printf '{"hasCompletedOnboarding":true,"customApiKeyResponses":{"approved":["%s"],"rejected":[]}}\n' "$tail20" > "$cfg/.claude.json"
+      fi
       export ANTHROPIC_API_KEY="$key"
     fi
     ;;

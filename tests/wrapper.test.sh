@@ -67,6 +67,10 @@ echo "$out" | grep -q '^ANTHROPIC_BASE_URL=https://gw.example.com$'; check "gate
 echo "$out" | grep -q '^ANTHROPIC_AUTH_TOKEN=fake-test-key-'; check "gateway sets ANTHROPIC_AUTH_TOKEN from Keychain" $?
 echo "$out" | grep -q '^ANTHROPIC_API_KEY='; check "gateway does not set ANTHROPIC_API_KEY" $((! $?))
 echo "$out" | grep -q '^ANTHROPIC_MODEL=claude-sonnet-5-5$'; check "gateway sets ANTHROPIC_MODEL" $?
+! grep -q 'AAAAAAAAAAAAAAAAAAAA' "$CLAUDE_SWITCHER_DIR/api-config/work/.claude.json"; check "gateway writes no approved key" $?
+# an approval left by an older version is removed
+printf '{"customApiKeyResponses":{"approved":["AAAAAAAAAAAAAAAAAAAA"],"rejected":[]}}' > "$CLAUDE_SWITCHER_DIR/api-config/work/.claude.json"; run >/dev/null
+! grep -q 'AAAAAAAAAAAAAAAAAAAA' "$CLAUDE_SWITCHER_DIR/api-config/work/.claude.json"; check "gateway removes stale approved key" $?
 
 # missing key -> exit 1 with message
 setup; echo api:ghost > "$CLAUDE_SWITCHER_DIR/active"; run >/dev/null; rc=$?
