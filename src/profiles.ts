@@ -9,6 +9,8 @@ export interface Profile {
   name: string;
   email?: string;
   label?: string; // display name; `name` stays the id, folder and Keychain account
+  baseUrl?: string; // api only: custom Anthropic-compatible gateway (key is sent as a bearer token)
+  model?: string; // api + baseUrl only: ANTHROPIC_MODEL
 }
 
 interface Store {
@@ -42,6 +44,34 @@ export function accountDir(name: string) {
 
 export function apiConfigDir(name: string) {
   return path.join(dir(), "api-config", name);
+}
+
+// The wrapper is plain bash, so the endpoint is mirrored into small files in the profile's config dir.
+export function setEndpoint(name: string, baseUrl?: string, model?: string) {
+  const s = readStore();
+  const found = s.profiles.find((x) => x.kind === "api" && x.name === name);
+  if (found) {
+    if (baseUrl) found.baseUrl = baseUrl;
+    else delete found.baseUrl;
+    if (baseUrl && model) found.model = model;
+    else delete found.model;
+    writeStore(s);
+  }
+  const cfg = apiConfigDir(name);
+  fs.mkdirSync(cfg, { recursive: true });
+  const put = (f: string, v?: string) => (v ? fs.writeFileSync(path.join(cfg, f), v) : fs.rmSync(path.join(cfg, f), { force: true }));
+  put("endpoint", baseUrl);
+  put("model", baseUrl ? model : undefined);
+}
+
+export function validBaseUrl(v: string): string | undefined {
+  try {
+    const u = new URL(v.trim());
+    if (u.protocol !== "https:" && !(u.protocol === "http:" && /^(localhost|127\.0\.0\.1)$/.test(u.hostname))) return "Use an https:// URL";
+    return undefined;
+  } catch {
+    return "Enter a full URL, e.g. https://api.example.com";
+  }
 }
 
 function readStore(): Store {

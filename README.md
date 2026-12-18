@@ -29,6 +29,7 @@ Or from source: `bun install && bun run install-ext`. Then reload VS Code.
 | Add Subscription Account | Opens `claude auth login` for a new account in a terminal; sign in in the browser |
 | Add API Key Profile | Saves a key to the Keychain |
 | Update API Key | Replace the key stored for an API profile |
+| Set Base URL / Model (API gateway) | Send an API profile's key to a custom Anthropic-compatible endpoint (e.g. `https://api.oneprovider.dev`) as `ANTHROPIC_AUTH_TOKEN`; leave empty for api.anthropic.com |
 | Rename Profile | Change the name shown for a profile (its folder and Keychain entry keep the original name) |
 | Sign In Again to a Subscription Account | Refresh an expired login |
 | Remove Profile | Signs out / deletes the key and local data for that profile |
@@ -45,6 +46,7 @@ Claude Code extension ──runs──▶ ~/.claude-switcher/wrapper.sh <claude>
                                    ├─ max        → unset API key, default ~/.claude
                                    ├─ sub:<name> → CLAUDE_CONFIG_DIR=~/.claude-switcher/accounts/<name>
                                    └─ api:<name> → key from Keychain + CLAUDE_CONFIG_DIR=…/api-config/<name>
+                                                 (+ ANTHROPIC_BASE_URL / AUTH_TOKEN if the profile has a base URL)
                                    └─ exec <claude> <args…>
 ```
 

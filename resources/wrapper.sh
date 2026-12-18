@@ -5,7 +5,8 @@
 # ~/.claude-switcher/active holds one of:
 #   max          default login in ~/.claude (never modified)
 #   sub:<name>   extra subscription account, own config dir (logged in once)
-#   api:<name>   Anthropic API key from the macOS Keychain, own config dir
+#   api:<name>   API key from the macOS Keychain, own config dir; if <cfg>/endpoint exists the
+#                key is used as ANTHROPIC_AUTH_TOKEN against that base URL (optional <cfg>/model)
 #   <name>       legacy (v0.1) form, treated as api:<name>
 DIR="${CLAUDE_SWITCHER_DIR:-$HOME/.claude-switcher}"
 SHARED="settings.json settings.local.json CLAUDE.md skills agents commands plugins ide"
@@ -63,7 +64,16 @@ case "$active" in
       printf '{"hasCompletedOnboarding":true,"customApiKeyResponses":{"approved":["%s"],"rejected":[]}}\n' "$tail20" > "$cfg/.claude.json"
     fi
     export CLAUDE_CONFIG_DIR="$cfg"
-    export ANTHROPIC_API_KEY="$key"
+    if [ -s "$cfg/endpoint" ]; then
+      # Custom Anthropic-compatible gateway: the key goes out as a bearer token to that URL.
+      unset ANTHROPIC_API_KEY
+      export ANTHROPIC_BASE_URL="$(tr -d '\n' < "$cfg/endpoint")"
+      export ANTHROPIC_AUTH_TOKEN="$key"
+      [ -s "$cfg/model" ] && export ANTHROPIC_MODEL="$(tr -d '\n' < "$cfg/model")"
+    else
+      unset ANTHROPIC_BASE_URL
+      export ANTHROPIC_API_KEY="$key"
+    fi
     ;;
 esac
 

@@ -14,8 +14,10 @@ import {
   listProfiles,
   parseId,
   removeProfile,
+  setEndpoint,
   setLabel,
   upsertProfile,
+  validBaseUrl,
 } from "./profiles";
 import { applyProfile, ensureWrapper } from "./switch";
 
@@ -25,6 +27,7 @@ const COMMANDS = [
   "addSubscription",
   "addApiKey",
   "updateApiKey",
+  "setEndpoint",
   "rename",
   "relogin",
   "remove",
@@ -35,7 +38,8 @@ const activeId = () => {
   return p.kind === "max" ? MAX : idOf(p as Profile);
 };
 
-const labelOf = (p: Profile) => (p.kind === "sub" ? `$(account) ${displayName(p)}` : `$(key) API · ${displayName(p)}`);
+const labelOf = (p: Profile) =>
+  p.kind === "sub" ? `$(account) ${displayName(p)}` : p.baseUrl ? `$(globe) Gateway · ${displayName(p)}` : `$(key) API · ${displayName(p)}`;
 
 function validName(v: string): string | undefined {
   if (!NAME_RE.test(v)) return "Use letters, digits, . _ - (max 40, must start with a letter or digit)";
@@ -56,6 +60,7 @@ const validLabel = (p: Profile) => (v: string) => {
 const BTN = {
   login: { iconPath: new vscode.ThemeIcon("refresh"), tooltip: "Sign in again" },
   key: { iconPath: new vscode.ThemeIcon("key"), tooltip: "Update API key" },
+  endpoint: { iconPath: new vscode.ThemeIcon("globe"), tooltip: "Set base URL / model" },
   rename: { iconPath: new vscode.ThemeIcon("edit"), tooltip: "Rename" },
   remove: { iconPath: new vscode.ThemeIcon("trash"), tooltip: "Remove" },
 } satisfies Record<string, vscode.QuickInputButton>;
@@ -180,6 +185,35 @@ export async function activate(ctx: vscode.ExtensionContext) {
       validateInput: (v) => (/^[A-Za-z0-9._-]{20,}$/.test(v) ? undefined : "That doesn't look like an API key"),
     });
 
+  // Optional gateway for an API profile (e.g. OneProvider). Returns false if the user cancelled.
+  const endpointFlow = async (p: Profile): Promise<boolean> => {
+    const url = await vscode.window.showInputBox({
+      prompt: `Base URL for "${displayName(p)}" (leave empty for api.anthropic.com)`,
+      placeHolder: "https://api.oneprovider.dev",
+      value: p.baseUrl ?? "",
+      validateInput: (v) => (v.trim() ? validBaseUrl(v) : undefined),
+    });
+    if (url === undefined) return false;
+    const baseUrl = url.trim().replace(/\/+$/, "");
+    let model: string | undefined;
+    if (baseUrl) {
+      const m = await vscode.window.showInputBox({
+        prompt: "Default model (optional)",
+        placeHolder: "claude-sonnet-5-5",
+        value: p.model ?? "",
+        validateInput: (v) => (/^[A-Za-z0-9._:\/-]*$/.test(v.trim()) ? undefined : "Invalid model id"),
+      });
+      if (m === undefined) return false;
+      model = m.trim() || undefined;
+    }
+    setEndpoint(p.name, baseUrl || undefined, model);
+    if (activeId() === idOf(p)) {
+      const go = await vscode.window.showInformationMessage(`Endpoint for "${displayName(p)}" updated.`, "Reload now");
+      if (go) await vscode.commands.executeCommand("workbench.action.reloadWindow");
+    }
+    return true;
+  };
+
   const updateKeyFlow = async (p: Profile) => {
     const key = await promptKey(displayName(p));
     if (!key) return;
@@ -276,12 +310,12 @@ export async function activate(ctx: vscode.ExtensionContext) {
             label: labelOf(p),
             description: [
               mark(idOf(p)),
-              p.kind === "sub" ? p.email : "",
+              p.kind === "sub" ? p.email : p.baseUrl ? new URL(p.baseUrl).host : "",
               signedOut ? "$(warning) signed out · select to sign in" : "",
             ]
               .filter(Boolean)
               .join(" · "),
-            buttons: p.kind === "sub" ? [BTN.login, BTN.rename, BTN.remove] : [BTN.key, BTN.rename, BTN.remove],
+            buttons: p.kind === "sub" ? [BTN.login, BTN.rename, BTN.remove] : [BTN.key, BTN.endpoint, BTN.rename, BTN.remove],
           };
         }),
         { id: "__sub", label: "$(add) Add subscription account…" },
@@ -326,6 +360,8 @@ export async function activate(ctx: vscode.ExtensionContext) {
           ? () => loginAccount(p.name, false)
           : e.button === BTN.key
             ? () => updateKeyFlow(p)
+            : e.button === BTN.endpoint
+              ? () => endpointFlow(p)
             : e.button === BTN.rename
               ? () => renameFlow(p)
               : () => removeFlow(p);
@@ -394,6 +430,8 @@ export async function activate(ctx: vscode.ExtensionContext) {
         return;
       }
       upsertProfile({ kind: "api", name });
+      const created = listProfiles().find((p) => p.kind === "api" && p.name === name)!;
+      await endpointFlow(created);
       const go = await vscode.window.showInformationMessage(`API key "${name}" saved to Keychain.`, "Switch now");
       if (go) await switchTo(`api:${name}`);
       else refresh();
@@ -402,6 +440,11 @@ export async function activate(ctx: vscode.ExtensionContext) {
     vscode.commands.registerCommand("claudeSwitcher.updateApiKey", async () => {
       const p = await pickProfile("Update the key of which profile?", "api");
       if (p) await updateKeyFlow(p);
+    }),
+
+    vscode.commands.registerCommand("claudeSwitcher.setEndpoint", async () => {
+      const p = await pickProfile("Set base URL / model for which API profile?", "api");
+      if (p && (await endpointFlow(p))) refresh();
     }),
 
     vscode.commands.registerCommand("claudeSwitcher.rename", async () => {
