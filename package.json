@@ -2,7 +2,7 @@
   "name": "claude-account-switcher",
   "displayName": "Claude Account Switcher",
   "description": "Switch the Claude Code extension between multiple Claude subscription accounts and Anthropic API keys with one key. macOS.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "zfurkandurum",
   "license": "MIT",
   "engines": {
